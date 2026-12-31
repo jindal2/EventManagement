@@ -38,32 +38,37 @@ export const sendOtp = async (req, res) => {
       return res.status(400).json({ msg: "Invalid role" });
     }
 
-    // Check if email already registered
+    // Check if email already fully registered in DB
     const existing = await (await getPool()).query("SELECT id FROM users WHERE email = $1", [email]);
     if (existing.rows.length > 0) {
       return res.status(400).json({ msg: "This email is already registered. Please log in." });
     }
 
+    // If there's a stale/expired OTP session for this email, clear it so they can start fresh
+    const stale = otpStore.get(email);
+    if (stale && Date.now() > stale.expiresAt) {
+      otpStore.delete(email);
+    }
+
     const otp = makeOTP();
-    const expiresAt = Date.now() + 10 * 60 * 1000; // 10 minutes
+    const expiresAt = Date.now() + 15 * 60 * 1000; // 15 minutes
 
     // Store OTP + user data temporarily
     otpStore.set(email, { otp, expiresAt, userData: { name, email, password, role } });
 
-    // Send OTP email
-    await sendOTPEmail(email, otp);
+    // Send OTP email — also always log to terminal as backup
+    console.log(`\n🔑 OTP for ${email}: ${otp} (expires in 15 min)\n`);
+    try {
+      await sendOTPEmail(email, otp);
+    } catch (emailErr) {
+      console.error("Email send failed:", emailErr.message);
+      // Don't block registration — OTP is still valid, just check terminal
+    }
 
     res.json({ msg: "OTP sent successfully" });
   } catch (err) {
     console.error("sendOtp error:", err);
-    // Give a clear message based on the error type
-    if (err.message?.includes("Invalid login") || err.message?.includes("Username and Password")) {
-      return res.status(500).json({ msg: "Email credentials are wrong. Set EMAIL_USER and EMAIL_PASS (App Password) in .env" });
-    }
-    if (err.message?.includes("ECONNREFUSED") || err.message?.includes("ETIMEDOUT")) {
-      return res.status(500).json({ msg: "Cannot connect to email server. Check your internet connection." });
-    }
-    res.status(500).json({ msg: "Failed to send OTP: " + err.message });
+    res.status(500).json({ msg: "Failed to send OTP. Please try again." });
   }
 };
 
@@ -123,7 +128,7 @@ export const resendOtp = async (req, res) => {
 
     const otp = makeOTP();
     record.otp = otp;
-    record.expiresAt = Date.now() + 10 * 60 * 1000;
+    record.expiresAt = Date.now() + 15 * 60 * 1000; // 15 minutes
     otpStore.set(email, record);
 
     await sendOTPEmail(email, otp);
@@ -157,7 +162,7 @@ export const login = async (req, res) => {
     const token = jwt.sign(
       { id: user.id, role: user.role },
       process.env.JWT_SECRET,
-      { expiresIn: "7d" }
+      { expiresIn: "15m" }  // 15-minute session
     );
 
     res.json({ token, role: user.role, name: user.name });

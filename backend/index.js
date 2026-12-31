@@ -7,6 +7,7 @@ import cors from "cors";
 import http from "http";
 import { Server as IOServer } from "socket.io";
 import jwt from "jsonwebtoken";
+import passport from "passport";
 
 import {
   register,
@@ -17,6 +18,7 @@ import {
   forgotPassword,
   resetPassword,
 } from "./controllers/authController.js";
+import { configureGoogleStrategy, googleLogin, googleCallback } from "./controllers/googleAuthController.js";
 import { verifyToken } from "./middleware/authMiddleware.js";
 import {
   createEvent,
@@ -32,17 +34,68 @@ import { getNotifications, markAsRead } from "./controllers/notificationControll
 import { downloadTicket } from "./controllers/ticketController.js";
 import { getChats, getMessages } from "./controllers/chatController.js";
 import { generateEventDescription } from "./controllers/aiController.js";
+import { askEventAssistant } from "./controllers/assistantController.js";
+import { generateEventVideo } from "./controllers/videoController.js";
+import { getOrganizerProfile, submitOrganizerFeedback } from "./controllers/organizerController.js";
+import { startReminderScheduler } from "./utils/reminderJob.js";
 
 const { Pool } = pkg;
 const app = express();
 
 app.use(express.json());
 app.use(cors({ origin: process.env.FRONTEND_URL || "http://localhost:5173", credentials: true }));
+app.use(passport.initialize());
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const dbUrl = process.env.DATABASE_URL || "";
+const isLocalDb = !dbUrl || /localhost|127\.0\.0\.1/.test(dbUrl);
+const pool = new Pool({
+  connectionString: dbUrl,
+  ssl: isLocalDb ? false : { rejectUnauthorized: false },
+});
 pool.connect()
-  .then(() => console.log("✅ PostgreSQL connected"))
+  .then(async () => {
+    console.log("✅ PostgreSQL connected");
+    // Ensure optional columns exist (safe migration)
+    await pool.query(`
+      ALTER TABLE users
+        ADD COLUMN IF NOT EXISTS google_id TEXT,
+        ADD COLUMN IF NOT EXISTS reset_token TEXT,
+        ADD COLUMN IF NOT EXISTS reset_token_expires TIMESTAMP
+    `).catch(() => {}); // ignore if columns already exist
+    await pool.query(`
+      ALTER TABLE events
+        ADD COLUMN IF NOT EXISTS goodies TEXT,
+        ADD COLUMN IF NOT EXISTS goodies_price NUMERIC(10,2),
+        ADD COLUMN IF NOT EXISTS goodies_upi_id TEXT,
+        ADD COLUMN IF NOT EXISTS ai_video_script JSONB
+    `).catch(() => {}); // ignore if columns already exist
+    await pool.query(`
+      ALTER TABLE registrations
+        ADD COLUMN IF NOT EXISTS reminder_sent_at TIMESTAMP
+    `).catch(() => {}); // ignore if column already exists
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS organizer_feedback (
+        id SERIAL PRIMARY KEY,
+        organizer_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+        student_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+        rating INTEGER NOT NULL CHECK (rating >= 1 AND rating <= 5),
+        comment TEXT,
+        created_at TIMESTAMP DEFAULT NOW(),
+        updated_at TIMESTAMP DEFAULT NOW(),
+        UNIQUE(organizer_id, student_id)
+      )
+    `).catch(() => {});
+
+    startReminderScheduler(pool);
+  })
   .catch(err => console.error("❌ DB error:", err));
+
+// Configure Google OAuth strategy after pool is set up
+configureGoogleStrategy();
+
+app.get("/api/health", (req, res) => {
+  res.json({ ok: true, service: "eventhub-backend" });
+});
 
 /* ══════════════════════════════════════
    AUTH ROUTES
@@ -55,13 +108,18 @@ app.post("/api/auth/resend-otp",      resendOtp);
 app.post("/api/auth/forgot-password", forgotPassword);
 app.post("/api/auth/reset-password",  resetPassword);
 
+/* ── Google OAuth ── */
+app.get("/api/auth/google",          googleLogin);
+app.get("/api/auth/google/callback", googleCallback);
+
 /* ══════════════════════════════════════
    PUBLIC EVENTS (no auth — landing page)
 ══════════════════════════════════════ */
 app.get("/api/events/public", async (req, res) => {
   try {
     const result = await pool.query(
-      `SELECT e.id, e.title, e.description, e.image, e.venue,
+      `SELECT e.id, e.title, e.description, e.image, e.venue, e.goodies,
+              e.goodies_price, e.goodies_upi_id,
               to_char(e.event_date, 'YYYY-MM-DD') AS event_date,
               to_char(e.event_time, 'HH24:MI')    AS event_time,
               u.name AS organizer_name
@@ -84,6 +142,8 @@ app.get("/api/protected", verifyToken, (req, res) => {
 });
 
 app.post("/api/ai/event-description", verifyToken, generateEventDescription);
+app.post("/api/ai/assistant",         verifyToken, askEventAssistant);
+app.post("/api/ai/event-video/:eventId", verifyToken, generateEventVideo);
 
 app.post("/api/events/create",    verifyToken, createEvent);
 app.get("/api/events/created",    verifyToken, getCreatedEvents);
@@ -95,6 +155,8 @@ app.get("/api/events/:eventId/ticket", verifyToken, downloadTicket);
 app.delete("/api/events/:id",     verifyToken, deleteEvent);
 
 app.get("/api/users/me",                    verifyToken, getMyProfile);
+app.get("/api/organizers/:id/profile",      verifyToken, getOrganizerProfile);
+app.post("/api/organizers/:id/feedback",    verifyToken, submitOrganizerFeedback);
 app.get("/api/notifications",               verifyToken, getNotifications);
 app.put("/api/notifications/read/:id",      verifyToken, markAsRead);
 

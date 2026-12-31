@@ -1,14 +1,81 @@
 import { pool } from "../index.js";
 
+const getTodayDate = () => {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+const isValidDateString = (value) => {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  const parsed = new Date(year, month - 1, day);
+  return (
+    parsed.getFullYear() === year &&
+    parsed.getMonth() === month - 1 &&
+    parsed.getDate() === day
+  );
+};
+
 export const createEvent = async (req, res) => {
-    const { title, description, image, venue, event_date, event_time } = req.body;
+    const {
+      title,
+      description,
+      image,
+      venue,
+      goodies,
+      goodies_price,
+      goodies_upi_id,
+      event_date,
+      event_time,
+    } = req.body;
+
+    if (!isValidDateString(event_date)) {
+      return res.status(400).json({ msg: "Please provide a valid event date (YYYY-MM-DD)." });
+    }
+
+    if (event_date < getTodayDate()) {
+      return res.status(400).json({ msg: "Event date cannot be in the past. Please choose today or a future date." });
+    }
+
+    const cleanGoodies = typeof goodies === "string" && goodies.trim() ? goodies.trim() : null;
+    let cleanGoodiesPrice = null;
+    let cleanGoodiesUpiId = null;
+
+    if (cleanGoodies && goodies_price !== undefined && goodies_price !== null && String(goodies_price).trim() !== "") {
+      const parsedPrice = Number(goodies_price);
+      if (!Number.isFinite(parsedPrice) || parsedPrice < 0) {
+        return res.status(400).json({ msg: "Goodies price must be a valid non-negative number." });
+      }
+      if (parsedPrice > 0) {
+        const trimmedUpi = typeof goodies_upi_id === "string" ? goodies_upi_id.trim() : "";
+        if (!trimmedUpi || !/^[^\s@]+@[^\s@]+$/.test(trimmedUpi)) {
+          return res.status(400).json({ msg: "Please enter a valid UPI ID (e.g. name@upi) for paid goodies." });
+        }
+        cleanGoodiesPrice = Number(parsedPrice.toFixed(2));
+        cleanGoodiesUpiId = trimmedUpi;
+      }
+    }
   
     try {
       const result = await pool.query(
         `INSERT INTO events 
-         (title, description, image, venue, event_date, event_time, organizer_id) 
-         VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-        [title, description, image, venue, event_date, event_time, req.user.id]
+         (title, description, image, venue, goodies, goodies_price, goodies_upi_id, event_date, event_time, organizer_id) 
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+        [
+          title,
+          description,
+          image,
+          venue,
+          cleanGoodies,
+          cleanGoodiesPrice,
+          cleanGoodiesUpiId,
+          event_date,
+          event_time,
+          req.user.id,
+        ]
       );
       res.json({ event: result.rows[0] });
     } catch (err) {
@@ -111,7 +178,7 @@ export const getAllEvents = async (req, res) => {
     const eventId = req.params.id;
     try {
       const eventRes = await pool.query(
-        `SELECT id, title, description, image, venue, event_date, event_time 
+        `SELECT id, title, description, image, venue, goodies, goodies_price, goodies_upi_id, event_date, event_time 
          FROM events WHERE id=$1`,
         [eventId]
       );
@@ -210,6 +277,9 @@ export const deleteEvent = async (req, res) => {
             e.description,
             e.image,
             e.venue,
+            e.goodies,
+            e.goodies_price,
+            e.goodies_upi_id,
             to_char(e.event_date, 'YYYY-MM-DD') AS event_date,
             to_char(e.event_time, 'HH24:MI:SS') AS event_time,
             e.organizer_id,

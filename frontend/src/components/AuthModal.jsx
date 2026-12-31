@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import { API_BASE } from "../utils/api.js";
 
-const API = "http://localhost:5000";
+const API = API_BASE;
 
 const EyeIcon = ({ open }) => (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none"
@@ -11,6 +12,15 @@ const EyeIcon = ({ open }) => (
     ) : (
       <><path d="M17.94 17.94A10.07 10.07 0 0112 20c-7 0-11-8-11-8a18.45 18.45 0 015.06-5.94M9.9 4.24A9.12 9.12 0 0112 4c7 0 11 8 11 8a18.5 18.5 0 01-2.16 3.19m-6.72-1.07a3 3 0 11-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></>
     )}
+  </svg>
+);
+
+const GoogleIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 48 48">
+    <path fill="#FFC107" d="M43.611 20.083H42V20H24v8h11.303c-1.649 4.657-6.08 8-11.303 8-6.627 0-12-5.373-12-12s5.373-12 12-12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 12.955 4 4 12.955 4 24s8.955 20 20 20 20-8.955 20-20c0-1.341-.138-2.65-.389-3.917z"/>
+    <path fill="#FF3D00" d="m6.306 14.691 6.571 4.819C14.655 15.108 18.961 12 24 12c3.059 0 5.842 1.154 7.961 3.039l5.657-5.657C34.046 6.053 29.268 4 24 4 16.318 4 9.656 8.337 6.306 14.691z"/>
+    <path fill="#4CAF50" d="M24 44c5.166 0 9.86-1.977 13.409-5.192l-6.19-5.238A11.91 11.91 0 0 1 24 36c-5.202 0-9.619-3.317-11.283-7.946l-6.522 5.025C9.505 39.556 16.227 44 24 44z"/>
+    <path fill="#1976D2" d="M43.611 20.083H42V20H24v8h11.303a12.04 12.04 0 0 1-4.087 5.571l.003-.002 6.19 5.238C36.971 39.205 44 34 44 24c0-1.341-.138-2.65-.389-3.917z"/>
   </svg>
 );
 
@@ -83,6 +93,7 @@ export default function AuthModal({ isOpen, setIsOpen }) {
   const otpRefs = useRef([]);
   const [otpEmail, setOtpEmail]   = useState("");   // email otp was sent to
   const [resendTimer, setResendTimer] = useState(0);
+  const [otpExpiryTimer, setOtpExpiryTimer] = useState(0);
 
   /* login form */
   const [lf, setLf] = useState({ email: "", password: "" });
@@ -99,6 +110,19 @@ export default function AuthModal({ isOpen, setIsOpen }) {
     const t = setTimeout(() => setResendTimer(r => r - 1), 1000);
     return () => clearTimeout(t);
   }, [resendTimer]);
+
+  /* 15-minute OTP expiry countdown */
+  useEffect(() => {
+    if (view !== "otp" || otpExpiryTimer <= 0) return;
+    const t = setTimeout(() => setOtpExpiryTimer(s => s - 1), 1000);
+    return () => clearTimeout(t);
+  }, [view, otpExpiryTimer]);
+
+  const formatTimer = (seconds) => {
+    const mins = Math.floor(seconds / 60);
+    const secs = String(seconds % 60).padStart(2, "0");
+    return `${mins}:${secs}`;
+  };
 
   const reset = () => { setError(""); setInfo(""); };
 
@@ -120,6 +144,7 @@ export default function AuthModal({ isOpen, setIsOpen }) {
       setOtpEmail(sf.email);
       setOtpDigits(["","","","","",""]);
       setResendTimer(30);
+      setOtpExpiryTimer(15 * 60);
       go("otp");
     } catch (err) { setError(err.message); }
     finally { setBusy(false); }
@@ -157,6 +182,7 @@ export default function AuthModal({ isOpen, setIsOpen }) {
       setInfo("New OTP sent! Check your inbox.");
       setOtpDigits(["","","","","",""]);
       setResendTimer(30);
+      setOtpExpiryTimer(15 * 60);
     } catch (err) { setError(err.message); }
     finally { setBusy(false); }
   };
@@ -190,6 +216,13 @@ export default function AuthModal({ isOpen, setIsOpen }) {
     finally { setBusy(false); }
   };
 
+  /* ── GOOGLE LOGIN ── */
+  const handleGoogleLogin = () => {
+    // Redirect to backend Google OAuth — it will redirect back to frontend with token
+    const backendOrigin = API_BASE || "http://localhost:5000";
+    window.location.href = `${backendOrigin}/api/auth/google`;
+  };
+
   /* ── FORGOT PASSWORD ── */
   const handleForgotSubmit = async (e) => {
     e.preventDefault();
@@ -218,7 +251,7 @@ export default function AuthModal({ isOpen, setIsOpen }) {
         background: "rgba(0,0,0,0.72)", backdropFilter: "blur(14px)", padding: 16,
       }}
     >
-      <div style={{
+      <div className="eh-auth-card eh-modal-in" style={{
         position: "relative", width: "100%", maxWidth: 440,
         background: "linear-gradient(160deg,#1a2035 0%,#161b27 100%)",
         border: "1px solid rgba(255,255,255,0.08)", borderRadius: 24,
@@ -336,6 +369,27 @@ export default function AuthModal({ isOpen, setIsOpen }) {
                 {busy ? <><Spinner /> Sending OTP…</> : "Send OTP →"}
               </button>
             </form>
+            {/* Google divider */}
+            <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "16px 0 4px" }}>
+              <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.07)" }} />
+              <span style={{ fontSize: 12, color: "#475569", whiteSpace: "nowrap" }}>or continue with</span>
+              <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.07)" }} />
+            </div>
+            <button
+              type="button"
+              onClick={handleGoogleLogin}
+              style={{
+                width: "100%", padding: "11px 0", border: "1px solid rgba(255,255,255,0.1)",
+                borderRadius: 11, background: "rgba(255,255,255,0.04)", color: "#f1f5f9",
+                fontSize: 14, fontWeight: 600, cursor: "pointer",
+                fontFamily: "'Inter',sans-serif", display: "flex", alignItems: "center",
+                justifyContent: "center", gap: 10, transition: "all 0.2s", marginTop: 8,
+              }}
+              onMouseEnter={e => { e.currentTarget.style.background = "rgba(255,255,255,0.09)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.2)"; }}
+              onMouseLeave={e => { e.currentTarget.style.background = "rgba(255,255,255,0.04)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.1)"; }}
+            >
+              <GoogleIcon /> Continue with Google
+            </button>
             <p style={{ margin: "16px 0 0", textAlign: "center", fontSize: 12, color: "#334155" }}>
               Already have an account?{" "}
               <button style={ghostBtn} onClick={() => go("login")}>Log in</button>
@@ -371,6 +425,7 @@ export default function AuthModal({ isOpen, setIsOpen }) {
                         const focusIdx = Math.min(i + pasted.length, 5);
                         otpRefs.current[focusIdx]?.focus();
                       }}
+                      className="eh-otp-box"
                       style={{
                         width: 46, height: 54, textAlign: "center",
                         fontSize: 22, fontWeight: 800, color: "#f1f5f9",
@@ -385,15 +440,26 @@ export default function AuthModal({ isOpen, setIsOpen }) {
                 </div>
               </div>
 
-              <button type="submit" disabled={busy} style={primaryBtn(busy)}
-                onMouseEnter={e => { if (!busy) { e.currentTarget.style.transform = "translateY(-1px)"; e.currentTarget.style.boxShadow = "0 6px 24px rgba(99,102,241,0.5)"; }}}
+              <button type="submit" disabled={busy || otpExpiryTimer <= 0} style={primaryBtn(busy || otpExpiryTimer <= 0)}
+                onMouseEnter={e => { if (!busy && otpExpiryTimer > 0) { e.currentTarget.style.transform = "translateY(-1px)"; e.currentTarget.style.boxShadow = "0 6px 24px rgba(99,102,241,0.5)"; }}}
                 onMouseLeave={e => { e.currentTarget.style.transform = "translateY(0)"; }}>
                 {busy ? <><Spinner /> Verifying…</> : "Verify & Create Account →"}
               </button>
             </form>
 
+            {/* 15-minute expiry timer */}
+            <div style={{ textAlign: "center", marginTop: 14 }}>
+              <p style={{ fontSize: 12, color: otpExpiryTimer > 0 ? "#64748b" : "#f87171", margin: 0 }}>
+                {otpExpiryTimer > 0 ? (
+                  <>⏱️ OTP expires in <strong style={{ color: otpExpiryTimer <= 60 ? "#f87171" : "#a5b4fc" }}>{formatTimer(otpExpiryTimer)}</strong></>
+                ) : (
+                  <>⚠️ OTP expired. Please resend a new code.</>
+                )}
+              </p>
+            </div>
+
             {/* Resend */}
-            <div style={{ textAlign: "center", marginTop: 16 }}>
+            <div style={{ textAlign: "center", marginTop: 8 }}>
               {resendTimer > 0 ? (
                 <p style={{ fontSize: 12, color: "#475569", margin: 0 }}>
                   Resend OTP in <strong style={{ color: "#a5b4fc" }}>{resendTimer}s</strong>
@@ -488,6 +554,27 @@ export default function AuthModal({ isOpen, setIsOpen }) {
                 {busy ? <><Spinner /> Signing in…</> : "Sign In →"}
               </button>
             </form>
+            {/* Google divider */}
+            <div style={{ display: "flex", alignItems: "center", gap: 10, margin: "16px 0 4px" }}>
+              <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.07)" }} />
+              <span style={{ fontSize: 12, color: "#475569", whiteSpace: "nowrap" }}>or continue with</span>
+              <div style={{ flex: 1, height: 1, background: "rgba(255,255,255,0.07)" }} />
+            </div>
+            <button
+              type="button"
+              onClick={handleGoogleLogin}
+              style={{
+                width: "100%", padding: "11px 0", border: "1px solid rgba(255,255,255,0.1)",
+                borderRadius: 11, background: "rgba(255,255,255,0.04)", color: "#f1f5f9",
+                fontSize: 14, fontWeight: 600, cursor: "pointer",
+                fontFamily: "'Inter',sans-serif", display: "flex", alignItems: "center",
+                justifyContent: "center", gap: 10, transition: "all 0.2s", marginTop: 8,
+              }}
+              onMouseEnter={e => { e.currentTarget.style.background = "rgba(255,255,255,0.09)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.2)"; }}
+              onMouseLeave={e => { e.currentTarget.style.background = "rgba(255,255,255,0.04)"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.1)"; }}
+            >
+              <GoogleIcon /> Continue with Google
+            </button>
             <p style={{ margin: "16px 0 0", textAlign: "center", fontSize: 12, color: "#334155" }}>
               Don't have an account?{" "}
               <button style={ghostBtn} onClick={() => go("signup")}>Sign up free</button>

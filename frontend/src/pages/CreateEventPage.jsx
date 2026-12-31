@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { API_BASE } from "../utils/api.js";
 
 function CreateEventPage() {
   const navigate = useNavigate();
@@ -10,13 +11,29 @@ function CreateEventPage() {
     description: "",
     image: "",
     venue: "",
+    goodies: "",
+    goodies_price: "",
+    goodies_upi_id: "",
     event_date: "",
     event_time: "",
   });
+  const [hasGoodies, setHasGoodies] = useState(false);
+  const [isGoodiesPaid, setIsGoodiesPaid] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
   const [loadingAI, setLoadingAI] = useState(false);
   const [aiMode, setAiMode] = useState(null); // "generate" | "optimize"
+  const [loadingLocation, setLoadingLocation] = useState(false);
+
+  const getTodayDate = () => {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, "0");
+    const day = String(now.getDate()).padStart(2, "0");
+    return `${year}-${month}-${day}`;
+  };
+
+  const today = getTodayDate();
 
   const handleChange = (e) =>
     setFormData({ ...formData, [e.target.name]: e.target.value });
@@ -25,14 +42,41 @@ function CreateEventPage() {
     e.preventDefault();
     setError("");
     setSuccess("");
+
+    if (!formData.event_date || formData.event_date < getTodayDate()) {
+      setError("Event date cannot be in the past. Please select today or a future date.");
+      return;
+    }
+
+    if (hasGoodies && isGoodiesPaid) {
+      if (!formData.goodies.trim()) {
+        setError("Please describe the goodies before setting a price.");
+        return;
+      }
+      const parsedPrice = Number(formData.goodies_price);
+      if (!Number.isFinite(parsedPrice) || parsedPrice <= 0) {
+        setError("Please enter a valid goodies price greater than 0.");
+        return;
+      }
+      if (!/^[^\s@]+@[^\s@]+$/.test(formData.goodies_upi_id.trim())) {
+        setError("Please enter a valid UPI ID (e.g. yourname@okicici) for paid goodies.");
+        return;
+      }
+    }
+
     try {
-      const res = await fetch("http://localhost:5000/api/events/create", {
+      const res = await fetch(`${API_BASE}/api/events/create`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({
+          ...formData,
+          goodies: hasGoodies ? formData.goodies.trim() : "",
+          goodies_price: hasGoodies && isGoodiesPaid ? Number(formData.goodies_price) : null,
+          goodies_upi_id: hasGoodies && isGoodiesPaid ? formData.goodies_upi_id.trim() : null,
+        }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.msg || "Failed to create event");
@@ -54,7 +98,7 @@ function CreateEventPage() {
     setAiMode(optimize ? "optimize" : "generate");
     setError("");
     try {
-      const res = await fetch("http://localhost:5000/api/ai/event-description", {
+      const res = await fetch(`${API_BASE}/api/ai/event-description`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -77,6 +121,51 @@ function CreateEventPage() {
       setLoadingAI(false);
       setAiMode(null);
     }
+  };
+
+  const handleUseCurrentLocation = () => {
+    if (!navigator.geolocation) {
+      setError("Geolocation is not supported by your browser.");
+      return;
+    }
+
+    setLoadingLocation(true);
+    setError("");
+
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        const { latitude, longitude } = position.coords;
+        try {
+          const res = await fetch(
+            `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}`
+          );
+          if (!res.ok) throw new Error("Reverse geocoding failed");
+          const data = await res.json();
+          const locationText =
+            data.display_name || `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+          setFormData((prev) => ({ ...prev, venue: locationText }));
+        } catch {
+          // Fallback to raw coordinates if reverse geocoding is unavailable
+          setFormData((prev) => ({
+            ...prev,
+            venue: `${latitude.toFixed(5)}, ${longitude.toFixed(5)}`,
+          }));
+        } finally {
+          setLoadingLocation(false);
+        }
+      },
+      (geoErr) => {
+        if (geoErr.code === geoErr.PERMISSION_DENIED) {
+          setError("Location permission denied. Please allow location access in your browser.");
+        } else if (geoErr.code === geoErr.POSITION_UNAVAILABLE) {
+          setError("Unable to determine your current location.");
+        } else {
+          setError("Location request timed out. Please try again or enter the venue manually.");
+        }
+        setLoadingLocation(false);
+      },
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
+    );
   };
 
   const inputStyle = {
@@ -109,7 +198,7 @@ function CreateEventPage() {
       color: "#f1f5f9",
     }}>
       {/* Navbar */}
-      <nav style={{
+      <nav className="eh-create-nav" style={{
         height: 60,
         background: "#161b27",
         borderBottom: "1px solid rgba(255,255,255,0.06)",
@@ -120,6 +209,7 @@ function CreateEventPage() {
         position: "sticky",
         top: 0,
         zIndex: 100,
+        gap: 10,
       }}>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <div style={{
@@ -148,7 +238,7 @@ function CreateEventPage() {
       </nav>
 
       {/* Page Body */}
-      <div style={{ maxWidth: 680, margin: "48px auto", padding: "0 24px 80px" }}>
+      <div className="eh-create-body eh-page-in" style={{ maxWidth: 680, margin: "48px auto", padding: "0 24px 80px" }}>
         <div style={{ marginBottom: 32 }}>
           <h1 style={{ margin: "0 0 6px", fontSize: 28, fontWeight: 800, color: "#f1f5f9" }}>
             Create New Event
@@ -198,7 +288,7 @@ function CreateEventPage() {
 
           {/* Description + AI */}
           <div>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+            <div className="eh-field-header" style={{ marginBottom: 6 }}>
               <label style={{ ...labelStyle, marginBottom: 0 }}>Description *</label>
               <div style={{ display: "flex", gap: 8 }}>
                 {/* Generate button */}
@@ -299,7 +389,36 @@ function CreateEventPage() {
 
           {/* Venue */}
           <div>
-            <label style={labelStyle}>Venue</label>
+            <div className="eh-field-header" style={{ marginBottom: 6 }}>
+              <label style={{ ...labelStyle, marginBottom: 0 }}>Venue</label>
+              <button
+                type="button"
+                disabled={loadingLocation}
+                onClick={handleUseCurrentLocation}
+                style={{
+                  display: "flex", alignItems: "center", gap: 6,
+                  padding: "6px 14px", borderRadius: 8, border: "none",
+                  background: loadingLocation
+                    ? "rgba(14,165,233,0.3)"
+                    : "linear-gradient(135deg,#0ea5e9,#0284c7)",
+                  color: "#fff", fontSize: 12, fontWeight: 600,
+                  cursor: loadingLocation ? "not-allowed" : "pointer",
+                  transition: "all 0.2s", opacity: loadingLocation ? 0.7 : 1,
+                  boxShadow: "0 2px 12px rgba(14,165,233,0.25)",
+                }}
+                onMouseEnter={e => { if (!loadingLocation) e.currentTarget.style.transform = "translateY(-1px)"; }}
+                onMouseLeave={e => { e.currentTarget.style.transform = "translateY(0)"; }}
+              >
+                {loadingLocation ? (
+                  <>
+                    <span style={{ display: "inline-block", animation: "spin 1s linear infinite" }}>⏳</span>
+                    Getting location…
+                  </>
+                ) : (
+                  <>📍 Use Current Location</>
+                )}
+              </button>
+            </div>
             <input
               type="text"
               name="venue"
@@ -313,7 +432,7 @@ function CreateEventPage() {
           </div>
 
           {/* Date & Time */}
-          <div style={{ display: "flex", gap: 16 }}>
+          <div className="eh-form-row">
             <div style={{ flex: 1 }}>
               <label style={labelStyle}>Date *</label>
               <input
@@ -321,11 +440,15 @@ function CreateEventPage() {
                 name="event_date"
                 value={formData.event_date}
                 onChange={handleChange}
+                min={today}
                 style={{ ...inputStyle, colorScheme: "dark" }}
                 required
                 onFocus={e => e.target.style.borderColor = "rgba(99,102,241,0.5)"}
                 onBlur={e => e.target.style.borderColor = "rgba(255,255,255,0.08)"}
               />
+              <p style={{ margin: "6px 0 0", fontSize: 11, color: "#475569" }}>
+                Past dates are disabled.
+              </p>
             </div>
             <div style={{ flex: 1 }}>
               <label style={labelStyle}>Time *</label>
@@ -340,6 +463,188 @@ function CreateEventPage() {
                 onBlur={e => e.target.style.borderColor = "rgba(255,255,255,0.08)"}
               />
             </div>
+          </div>
+
+          {/* Optional Goodies for Students */}
+          <div style={{
+            padding: "16px",
+            borderRadius: 12,
+            border: hasGoodies
+              ? "1px solid rgba(245,158,11,0.35)"
+              : "1px solid rgba(255,255,255,0.08)",
+            background: hasGoodies
+              ? "rgba(245,158,11,0.06)"
+              : "rgba(255,255,255,0.02)",
+            transition: "all 0.2s",
+          }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+              <div>
+                <div style={{ fontSize: 13, fontWeight: 600, color: "#f1f5f9" }}>
+                  🎁 Goodies for Students <span style={{ color: "#64748b", fontWeight: 500 }}>(Optional)</span>
+                </div>
+                <p style={{ margin: "3px 0 0", fontSize: 12, color: "#64748b" }}>
+                  Turn on if attendees will receive swag, certificates, or perks.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={hasGoodies}
+                onClick={() => {
+                  setHasGoodies((prev) => {
+                    if (prev) {
+                      setIsGoodiesPaid(false);
+                      setFormData((f) => ({
+                        ...f,
+                        goodies: "",
+                        goodies_price: "",
+                        goodies_upi_id: "",
+                      }));
+                    }
+                    return !prev;
+                  });
+                }}
+                style={{
+                  width: 44,
+                  height: 24,
+                  borderRadius: 999,
+                  border: "none",
+                  background: hasGoodies
+                    ? "linear-gradient(135deg,#f59e0b,#d97706)"
+                    : "rgba(255,255,255,0.12)",
+                  position: "relative",
+                  cursor: "pointer",
+                  flexShrink: 0,
+                  transition: "background 0.2s",
+                  padding: 0,
+                }}
+              >
+                <span style={{
+                  position: "absolute",
+                  top: 3,
+                  left: hasGoodies ? 23 : 3,
+                  width: 18,
+                  height: 18,
+                  borderRadius: "50%",
+                  background: "#fff",
+                  transition: "left 0.2s",
+                  boxShadow: "0 1px 4px rgba(0,0,0,0.3)",
+                }} />
+              </button>
+            </div>
+
+            {hasGoodies && (
+              <div style={{ marginTop: 14, display: "flex", flexDirection: "column", gap: 14 }}>
+                <div>
+                  <label style={labelStyle}>What goodies will students receive?</label>
+                  <input
+                    type="text"
+                    name="goodies"
+                    value={formData.goodies}
+                    onChange={handleChange}
+                    placeholder="e.g. T-shirt, stickers, certificate, refreshments"
+                    style={inputStyle}
+                    onFocus={e => e.target.style.borderColor = "rgba(245,158,11,0.5)"}
+                    onBlur={e => e.target.style.borderColor = "rgba(255,255,255,0.08)"}
+                  />
+                </div>
+
+                {/* Free vs Paid toggle */}
+                <div>
+                  <label style={labelStyle}>Goodies Pricing</label>
+                  <div style={{ display: "flex", gap: 8 }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsGoodiesPaid(false);
+                        setFormData((f) => ({ ...f, goodies_price: "", goodies_upi_id: "" }));
+                      }}
+                      style={{
+                        flex: 1,
+                        padding: "9px 12px",
+                        borderRadius: 9,
+                        border: !isGoodiesPaid
+                          ? "1px solid rgba(16,185,129,0.5)"
+                          : "1px solid rgba(255,255,255,0.08)",
+                        background: !isGoodiesPaid
+                          ? "rgba(16,185,129,0.14)"
+                          : "rgba(255,255,255,0.03)",
+                        color: !isGoodiesPaid ? "#6ee7b7" : "#94a3b8",
+                        fontSize: 13,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        fontFamily: "'Inter', sans-serif",
+                      }}
+                    >
+                      🎉 Free Goodies
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsGoodiesPaid(true)}
+                      style={{
+                        flex: 1,
+                        padding: "9px 12px",
+                        borderRadius: 9,
+                        border: isGoodiesPaid
+                          ? "1px solid rgba(245,158,11,0.5)"
+                          : "1px solid rgba(255,255,255,0.08)",
+                        background: isGoodiesPaid
+                          ? "rgba(245,158,11,0.14)"
+                          : "rgba(255,255,255,0.03)",
+                        color: isGoodiesPaid ? "#fcd34d" : "#94a3b8",
+                        fontSize: 13,
+                        fontWeight: 600,
+                        cursor: "pointer",
+                        fontFamily: "'Inter', sans-serif",
+                      }}
+                    >
+                      💳 Paid (UPI / QR)
+                    </button>
+                  </div>
+                </div>
+
+                {isGoodiesPaid && (
+                  <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+                    <div className="eh-form-row">
+                      <div style={{ flex: 1 }}>
+                        <label style={labelStyle}>Price (₹) *</label>
+                        <input
+                          type="number"
+                          name="goodies_price"
+                          min="1"
+                          step="0.01"
+                          value={formData.goodies_price}
+                          onChange={handleChange}
+                          placeholder="e.g. 199"
+                          style={inputStyle}
+                          required={isGoodiesPaid}
+                          onFocus={e => e.target.style.borderColor = "rgba(245,158,11,0.5)"}
+                          onBlur={e => e.target.style.borderColor = "rgba(255,255,255,0.08)"}
+                        />
+                      </div>
+                      <div style={{ flex: 1.5 }}>
+                        <label style={labelStyle}>Organizer UPI ID *</label>
+                        <input
+                          type="text"
+                          name="goodies_upi_id"
+                          value={formData.goodies_upi_id}
+                          onChange={handleChange}
+                          placeholder="e.g. yourname@okicici"
+                          style={inputStyle}
+                          required={isGoodiesPaid}
+                          onFocus={e => e.target.style.borderColor = "rgba(245,158,11,0.5)"}
+                          onBlur={e => e.target.style.borderColor = "rgba(255,255,255,0.08)"}
+                        />
+                      </div>
+                    </div>
+                    <p style={{ margin: 0, fontSize: 11, color: "#94a3b8" }}>
+                      💡 Students will see your UPI ID and a scannable QR code
+                      {Number(formData.goodies_price) > 0 ? ` for ₹${Number(formData.goodies_price)}` : ""} to pay for goodies.
+                    </p>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Submit */}

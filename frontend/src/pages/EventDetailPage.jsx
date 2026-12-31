@@ -2,6 +2,8 @@ import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import ChatWindow from "../components/ChatWindow";
 import NotificationBell from "../components/NotificationBell";
+import EventVideoModal from "../components/EventVideoModal";
+import { API_BASE } from "../utils/api.js";
 
 function EventDetailPage() {
   const { id } = useParams();
@@ -14,6 +16,7 @@ function EventDetailPage() {
   const [deleteReason, setDeleteReason] = useState("");
   const [loadingDelete, setLoadingDelete] = useState(false);
   const [activeChat, setActiveChat] = useState(null);
+  const [showVideoModal, setShowVideoModal] = useState(false);
 
   const organizerId = token ? JSON.parse(atob(token.split(".")[1])).id : null;
 
@@ -23,7 +26,7 @@ function EventDetailPage() {
 
   const fetchEventDetails = async () => {
     try {
-      const res = await fetch(`http://localhost:5000/api/events/${id}`, {
+      const res = await fetch(`${API_BASE}/api/events/${id}`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json();
@@ -39,7 +42,7 @@ function EventDetailPage() {
     if (!window.confirm("Are you sure? This will permanently delete the event.")) return;
     setLoadingDelete(true);
     try {
-      const res = await fetch(`http://localhost:5000/api/events/${id}`, {
+      const res = await fetch(`${API_BASE}/api/events/${id}`, {
         method: "DELETE",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({ reason: deleteReason?.trim() || null }),
@@ -66,11 +69,11 @@ function EventDetailPage() {
 
   return (
     <>
-      <div style={{ display: "flex", height: "100vh", background: "#0f1117", fontFamily: "'Inter',sans-serif", color: "#f1f5f9" }}>
+      <div className="eh-detail-layout" style={{ background: "#0f1117", fontFamily: "'Inter',sans-serif", color: "#f1f5f9" }}>
 
         {/* Sidebar */}
-        <div style={{
-          width: 240, background: "#161b27",
+        <div className="eh-detail-sidebar" style={{
+          background: "#161b27",
           borderRight: "1px solid rgba(255,255,255,0.06)",
           display: "flex", flexDirection: "column", justifyContent: "space-between",
           padding: "24px 16px",
@@ -92,7 +95,7 @@ function EventDetailPage() {
         </div>
 
         {/* Main */}
-        <div style={{ flex: 1, overflowY: "auto", padding: "32px" }}>
+        <div className="eh-detail-main eh-page-in" style={{ flex: 1, overflowY: "auto", padding: "32px" }}>
           {/* Back button */}
           <button
             onClick={() => navigate("/organizer")}
@@ -122,6 +125,16 @@ function EventDetailPage() {
                   { icon: "📍", label: "Venue", value: event.venue || "Not specified" },
                   { icon: "📅", label: "Date", value: event.event_date ? new Date(event.event_date).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" }) : "Not specified" },
                   { icon: "⏰", label: "Time", value: event.event_time || "Not specified" },
+                  ...(event.goodies
+                    ? [{
+                        icon: "🎁",
+                        label: "Goodies",
+                        value:
+                          Number(event.goodies_price) > 0
+                            ? `${event.goodies} (₹${Number(event.goodies_price)}${event.goodies_upi_id ? ` · UPI: ${event.goodies_upi_id}` : ""})`
+                            : `${event.goodies} (Free)`,
+                      }]
+                    : []),
                 ].map(item => (
                   <div key={item.label} style={{ background: "rgba(255,255,255,0.04)", borderRadius: 10, padding: "12px 16px", minWidth: 140 }}>
                     <div style={{ fontSize: 11, color: "#64748b", fontWeight: 600, textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 4 }}>{item.icon} {item.label}</div>
@@ -144,11 +157,24 @@ function EventDetailPage() {
               </div>
 
               {/* Actions */}
-              <div style={{ display: "flex", gap: 12 }}>
+              <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+                <button
+                  onClick={() => setShowVideoModal(true)}
+                  style={{
+                    padding: "10px 20px", borderRadius: 10,
+                    background: "rgba(139,92,246,0.14)", color: "#c4b5fd",
+                    fontSize: 14, fontWeight: 600, cursor: "pointer",
+                    border: "1px solid rgba(139,92,246,0.35)", transition: "all 0.2s",
+                  }}
+                  onMouseEnter={e => e.currentTarget.style.background = "rgba(139,92,246,0.24)"}
+                  onMouseLeave={e => e.currentTarget.style.background = "rgba(139,92,246,0.14)"}
+                >
+                  ▶ Preview AI Video
+                </button>
                 <button
                   onClick={() => setShowDeleteModal(true)}
                   style={{
-                    padding: "10px 20px", border: "none", borderRadius: 10,
+                    padding: "10px 20px", borderRadius: 10,
                     background: "rgba(239,68,68,0.1)", color: "#f87171",
                     fontSize: 14, fontWeight: 600, cursor: "pointer",
                     border: "1px solid rgba(239,68,68,0.2)", transition: "all 0.2s",
@@ -164,8 +190,8 @@ function EventDetailPage() {
         </div>
 
         {/* Right Panel - Registered Students */}
-        <div style={{
-          width: 320, background: "#161b27",
+        <div className="eh-detail-right" style={{
+          background: "#161b27",
           borderLeft: "1px solid rgba(255,255,255,0.06)",
           padding: "28px 20px", overflowY: "auto",
           display: "flex", flexDirection: "column", gap: 16,
@@ -261,10 +287,18 @@ function EventDetailPage() {
         </div>
       )}
 
+      {/* AI Video Modal */}
+      {showVideoModal && (
+        <EventVideoModal
+          event={event}
+          onClose={() => setShowVideoModal(false)}
+        />
+      )}
+
       {/* Chat Window */}
       {activeChat && (
         <div style={{ position: "fixed", inset: 0, backdropFilter: "blur(8px)", background: "rgba(0,0,0,0.4)", display: "flex", justifyContent: "center", alignItems: "center", zIndex: 50 }}>
-          <div style={{ background: "#1e2535", width: 450, height: 600, borderRadius: 20, border: "1px solid rgba(255,255,255,0.08)", padding: 16 }}>
+          <div className="eh-modal-chat" style={{ background: "#1e2535", width: 450, height: 600, borderRadius: 20, border: "1px solid rgba(255,255,255,0.08)", padding: 16 }}>
             <ChatWindow
               eventId={activeChat.eventId}
               otherUserId={activeChat.otherUserId}

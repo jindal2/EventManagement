@@ -1,25 +1,36 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import NotificationBell from "../components/NotificationBell";
+import OrganizerProfileView from "../components/OrganizerProfileView";
+import { apiFetch } from "../utils/api.js";
 
 function OrganizerDashboard() {
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [createdEvents, setCreatedEvents] = useState([]);
   const [allEvents, setAllEvents] = useState([]);
-  const [activeTab, setActiveTab] = useState("browse"); // "browse" | "myevents"
-  const token = localStorage.getItem("token");
+  const [activeTab, setActiveTab] = useState("browse"); // "browse" | "myevents" | "profile"
+  const [organizerId, setOrganizerId] = useState(null);
 
   useEffect(() => {
     fetchCreatedEvents();
     fetchAllEvents();
+    fetchMyProfile();
   }, []);
+
+  const fetchMyProfile = async () => {
+    try {
+      const res = await apiFetch("/api/users/me");
+      const data = await res.json();
+      if (res.ok && data.user?.id) setOrganizerId(data.user.id);
+    } catch (err) {
+      console.error(err);
+    }
+  };
 
   const fetchCreatedEvents = async () => {
     try {
-      const res = await fetch("http://localhost:5000/api/events/created", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await apiFetch("/api/events/created");
       const data = await res.json();
       if (!res.ok) throw new Error(data.msg);
       setCreatedEvents(data.events || []);
@@ -30,9 +41,7 @@ function OrganizerDashboard() {
 
   const fetchAllEvents = async () => {
     try {
-      const res = await fetch("http://localhost:5000/api/events/all", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await apiFetch("/api/events/all");
       const data = await res.json();
       if (!res.ok) throw new Error(data.msg);
       setAllEvents(data.events || []);
@@ -67,7 +76,7 @@ function OrganizerDashboard() {
     }}>
 
       {/* ═══ TOP NAVBAR ═══ */}
-      <nav style={{
+      <nav className="eh-navbar" style={{
         height: 60, background: "#161b27",
         borderBottom: "1px solid rgba(255,255,255,0.06)",
         display: "flex", alignItems: "center",
@@ -76,7 +85,7 @@ function OrganizerDashboard() {
         position: "sticky", top: 0, zIndex: 100,
       }}>
         {/* Left: Logo + nav links */}
-        <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <div className="eh-nav-group" style={{ display: "flex", alignItems: "center", gap: 6 }}>
           <div style={{
             width: 32, height: 32, borderRadius: 9,
             background: "linear-gradient(135deg,#6366f1,#8b5cf6)",
@@ -110,21 +119,30 @@ function OrganizerDashboard() {
               }}>{createdEvents.length}</span>
             )}
           </button>
+          <button
+            style={activeTab === "profile" ? navBtnActive : navBtnIdle}
+            onClick={() => setActiveTab("profile")}
+            onMouseEnter={e => { if (activeTab !== "profile") e.currentTarget.style.color = "#94a3b8"; }}
+            onMouseLeave={e => { if (activeTab !== "profile") e.currentTarget.style.color = "#64748b"; }}
+          >
+            👤 Profile
+          </button>
         </div>
 
         {/* Right: Search + actions */}
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <div className="eh-nav-group" style={{ display: "flex", alignItems: "center", gap: 10 }}>
           {activeTab === "browse" && (
             <input
               type="text"
               placeholder="🔍 Search events…"
               value={search}
               onChange={e => setSearch(e.target.value)}
+              className="eh-search-input"
               style={{
                 padding: "7px 14px", borderRadius: 9,
                 border: "1px solid rgba(255,255,255,0.08)",
                 background: "rgba(255,255,255,0.04)", color: "#f1f5f9",
-                fontSize: 13, outline: "none", width: 220,
+                fontSize: 13, outline: "none",
                 fontFamily: "'Inter',sans-serif",
               }}
             />
@@ -172,7 +190,7 @@ function OrganizerDashboard() {
 
         {/* ── BROWSE TAB ── */}
         {activeTab === "browse" && (
-          <div style={{ flex: 1, overflowY: "auto", padding: "32px 32px" }}>
+          <div className="eh-content eh-page-in" style={{ flex: 1, overflowY: "auto" }}>
             {/* Section header */}
             <div style={{ marginBottom: 24 }}>
               <h1 style={{ margin: "0 0 4px", fontSize: 22, fontWeight: 800, color: "#f1f5f9" }}>
@@ -190,21 +208,16 @@ function OrganizerDashboard() {
                 <p style={{ fontSize: 13, marginTop: 4 }}>Try a different search term</p>
               </div>
             ) : (
-              <div style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fill,minmax(300px,1fr))",
-                gap: 20,
-              }}>
+              <div className="eh-card-grid eh-stagger">
                 {eventsToDisplay.map(event => (
                   <div
                     key={event.id}
+                    className="eh-3d-card"
                     style={{
                       background: "#1e2535", borderRadius: 16,
                       border: "1px solid rgba(255,255,255,0.06)",
-                      overflow: "hidden", transition: "transform 0.2s, box-shadow 0.2s",
+                      overflow: "hidden",
                     }}
-                    onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-3px)"; e.currentTarget.style.boxShadow = "0 12px 40px rgba(0,0,0,0.45)"; }}
-                    onMouseLeave={e => { e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.boxShadow = "none"; }}
                   >
                     {event.image
                       ? <img src={event.image} alt={event.title} style={{ width: "100%", height: 176, objectFit: "cover" }} />
@@ -220,6 +233,24 @@ function OrganizerDashboard() {
                         <span>📅 {event.event_date ? new Date(event.event_date).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "TBA"}</span>
                         <span>⏰ {event.event_time || "TBA"}</span>
                         <span>👤 {event.organizer_name || "Unknown"}</span>
+                        {event.goodies && (
+                          <span style={{
+                            marginTop: 6,
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 5,
+                            alignSelf: "flex-start",
+                            background: "rgba(245,158,11,0.12)",
+                            border: "1px solid rgba(245,158,11,0.28)",
+                            color: "#fcd34d",
+                            borderRadius: 8,
+                            padding: "4px 9px",
+                            fontSize: 11,
+                            fontWeight: 600,
+                          }}>
+                            🎁 Goodies: {event.goodies} · {Number(event.goodies_price) > 0 ? `₹${Number(event.goodies_price)}` : "Free"}
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -231,8 +262,8 @@ function OrganizerDashboard() {
 
         {/* ── MY EVENTS TAB ── */}
         {activeTab === "myevents" && (
-          <div style={{ flex: 1, overflowY: "auto", padding: "32px 32px" }}>
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 28 }}>
+          <div className="eh-content eh-page-in" style={{ flex: 1, overflowY: "auto" }}>
+            <div className="eh-section-header" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 28 }}>
               <div>
                 <h1 style={{ margin: "0 0 4px", fontSize: 22, fontWeight: 800, color: "#f1f5f9" }}>My Created Events</h1>
                 <p style={{ margin: 0, fontSize: 13, color: "#64748b" }}>Manage and view your events</p>
@@ -272,23 +303,17 @@ function OrganizerDashboard() {
                 </button>
               </div>
             ) : (
-              <div style={{
-                display: "grid",
-                gridTemplateColumns: "repeat(auto-fill,minmax(300px,1fr))",
-                gap: 20,
-              }}>
+              <div className="eh-card-grid eh-stagger">
                 {createdEvents.map(event => (
                   <div
                     key={event.id}
+                    className="eh-3d-card"
                     onClick={() => navigate(`/organizer/event/${event.id}`)}
                     style={{
                       background: "#1e2535", borderRadius: 16,
                       border: "1px solid rgba(255,255,255,0.06)",
                       overflow: "hidden", cursor: "pointer",
-                      transition: "transform 0.2s, box-shadow 0.2s, border-color 0.2s",
                     }}
-                    onMouseEnter={e => { e.currentTarget.style.transform = "translateY(-3px)"; e.currentTarget.style.boxShadow = "0 12px 40px rgba(0,0,0,0.45)"; e.currentTarget.style.borderColor = "rgba(99,102,241,0.3)"; }}
-                    onMouseLeave={e => { e.currentTarget.style.transform = "translateY(0)"; e.currentTarget.style.boxShadow = "none"; e.currentTarget.style.borderColor = "rgba(255,255,255,0.06)"; }}
                   >
                     {event.image
                       ? <img src={event.image} alt={event.title} style={{ width: "100%", height: 176, objectFit: "cover" }} />
@@ -300,6 +325,24 @@ function OrganizerDashboard() {
                         <span>📍 {event.venue || "TBA"}</span>
                         <span>📅 {event.event_date ? new Date(event.event_date).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "TBA"}</span>
                         <span>⏰ {event.event_time || "TBA"}</span>
+                        {event.goodies && (
+                          <span style={{
+                            marginTop: 6,
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 5,
+                            alignSelf: "flex-start",
+                            background: "rgba(245,158,11,0.12)",
+                            border: "1px solid rgba(245,158,11,0.28)",
+                            color: "#fcd34d",
+                            borderRadius: 8,
+                            padding: "4px 9px",
+                            fontSize: 11,
+                            fontWeight: 600,
+                          }}>
+                            🎁 Goodies: {event.goodies} · {Number(event.goodies_price) > 0 ? `₹${Number(event.goodies_price)}` : "Free"}
+                          </span>
+                        )}
                       </div>
                       <div style={{
                         display: "inline-flex", alignItems: "center", gap: 4,
@@ -311,6 +354,31 @@ function OrganizerDashboard() {
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ── PROFILE TAB ── */}
+        {activeTab === "profile" && (
+          <div className="eh-content eh-page-in" style={{ flex: 1, overflowY: "auto" }}>
+            <div style={{ marginBottom: 24 }}>
+              <h1 style={{ margin: "0 0 4px", fontSize: 22, fontWeight: 800, color: "#f1f5f9" }}>
+                My Organizer Profile
+              </h1>
+              <p style={{ margin: 0, fontSize: 13, color: "#64748b" }}>
+                View your posted events, average rating, and student feedback
+              </p>
+            </div>
+            {organizerId ? (
+              <OrganizerProfileView
+                organizerId={organizerId}
+                canRate={false}
+                onEventClick={(eventId) => navigate(`/organizer/event/${eventId}`)}
+              />
+            ) : (
+              <div style={{ textAlign: "center", padding: "80px 0", color: "#64748b" }}>
+                Loading profile…
               </div>
             )}
           </div>

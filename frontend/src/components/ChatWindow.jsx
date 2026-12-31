@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { io } from "socket.io-client";
+import { API_BASE } from "../utils/api.js";
 
 export default function ChatWindow({ eventId, otherUserId, otherName, onClose, currentUserId }) {
   const token = localStorage.getItem("token");
@@ -9,7 +10,7 @@ export default function ChatWindow({ eventId, otherUserId, otherName, onClose, c
   const bottomRef = useRef();
 
   useEffect(() => {
-    const s = io("http://localhost:5000", { auth: { token } });
+    const s = io(API_BASE || "/", { auth: { token } });
     setSocket(s);
 
     s.on("connect", () => {
@@ -39,7 +40,7 @@ export default function ChatWindow({ eventId, otherUserId, otherName, onClose, c
   useEffect(() => {
     const fetchMessages = async () => {
       try {
-        const res = await fetch(`http://localhost:5000/api/chats/${eventId}/messages?withUser=${otherUserId}`, {
+        const res = await fetch(`${API_BASE}/api/chats/${eventId}/messages?withUser=${otherUserId}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         const data = await res.json();

@@ -1,5 +1,7 @@
 import { useState, useEffect } from "react";
 import AuthModal from "../components/AuthModal";
+import TiltCard from "../components/TiltCard";
+import { API_BASE } from "../utils/api.js";
 
 const FEATURES = [
   { icon: "🔍", title: "Discover Events", desc: "Browse cultural fests, hackathons, workshops and speaker sessions — all in one feed.", color: "#6366f1" },
@@ -44,23 +46,22 @@ function EventCard({ event, onRegister }) {
     : "TBA";
 
   return (
-    <div
+    <TiltCard
+      maxTilt={9}
       style={{
         background: "rgba(22,27,39,0.85)",
         border: "1px solid rgba(255,255,255,0.06)",
         borderRadius: 18, overflow: "hidden",
         display: "flex", flexDirection: "column",
-        transition: "transform 0.25s, box-shadow 0.25s, border-color 0.25s",
+        boxShadow: "0 12px 32px rgba(0,0,0,0.3)",
       }}
       onMouseEnter={e => {
-        e.currentTarget.style.transform = "translateY(-5px)";
-        e.currentTarget.style.borderColor = `${c}50`;
-        e.currentTarget.style.boxShadow = `0 16px 40px rgba(0,0,0,0.35)`;
+        e.currentTarget.style.borderColor = `${c}65`;
+        e.currentTarget.style.boxShadow = `0 22px 48px rgba(0,0,0,0.45), 0 0 28px ${c}22`;
       }}
       onMouseLeave={e => {
-        e.currentTarget.style.transform = "translateY(0)";
         e.currentTarget.style.borderColor = "rgba(255,255,255,0.06)";
-        e.currentTarget.style.boxShadow = "none";
+        e.currentTarget.style.boxShadow = "0 12px 32px rgba(0,0,0,0.3)";
       }}
     >
       {/* Top color bar */}
@@ -106,6 +107,24 @@ function EventCard({ event, onRegister }) {
           <span>📅 {dateStr}</span>
           <span>📍 {event.venue || "TBA"}</span>
           {event.organizer_name && <span>👤 {event.organizer_name}</span>}
+          {event.goodies && (
+            <span style={{
+              marginTop: 6,
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 5,
+              alignSelf: "flex-start",
+              background: "rgba(245,158,11,0.12)",
+              border: "1px solid rgba(245,158,11,0.28)",
+              color: "#fcd34d",
+              borderRadius: 8,
+              padding: "3px 9px",
+              fontSize: 11,
+              fontWeight: 600,
+            }}>
+              🎁 {event.goodies} · {Number(event.goodies_price) > 0 ? `₹${Number(event.goodies_price)}` : "Free"}
+            </span>
+          )}
         </div>
 
         <button
@@ -120,7 +139,7 @@ function EventCard({ event, onRegister }) {
           onMouseLeave={e => { e.currentTarget.style.background = `${c}15`; e.currentTarget.style.borderColor = `${c}40`; }}
         >Register →</button>
       </div>
-    </div>
+    </TiltCard>
   );
 }
 
@@ -143,7 +162,7 @@ export default function Landing() {
   }, []);
 
   useEffect(() => {
-    fetch("http://localhost:5000/api/events/public")
+    fetch(`${API_BASE}/api/events/public`)
       .then(r => r.json())
       .then(d => { setRealEvents(d.events || []); setEventsLoading(false); })
       .catch(() => setEventsLoading(false));
@@ -156,6 +175,9 @@ export default function Landing() {
       fontFamily: "'Inter', sans-serif", position: "relative", overflowX: "hidden",
     }}>
 
+      {/* ── 3D receding perspective floor grid ── */}
+      <div className="eh-3d-grid" aria-hidden="true" />
+
       {/* ── grid bg ── */}
       <div style={{
         position: "fixed", inset: 0, zIndex: 0, pointerEvents: "none",
@@ -164,13 +186,13 @@ export default function Landing() {
       }} />
 
       {/* ── glow orbs ── */}
-      <div style={{ position:"fixed", top:"-10%", left:"15%", width:600, height:600, borderRadius:"50%", background:"radial-gradient(circle,rgba(99,102,241,0.14) 0%,transparent 65%)", pointerEvents:"none", zIndex:0, transform:`translateY(${scrollY*0.1}px)` }} />
-      <div style={{ position:"fixed", top:"35%", right:"-5%",  width:480, height:480, borderRadius:"50%", background:"radial-gradient(circle,rgba(236,72,153,0.09) 0%,transparent 65%)",  pointerEvents:"none", zIndex:0, transform:`translateY(${scrollY*-0.07}px)` }} />
+      <div className="eh-orb-pulse" style={{ position:"fixed", top:"-10%", left:"15%", width:600, height:600, borderRadius:"50%", background:"radial-gradient(circle,rgba(99,102,241,0.14) 0%,transparent 65%)", pointerEvents:"none", zIndex:0, transform:`translateY(${scrollY*0.1}px)` }} />
+      <div className="eh-orb-pulse" style={{ position:"fixed", top:"35%", right:"-5%",  width:480, height:480, borderRadius:"50%", background:"radial-gradient(circle,rgba(236,72,153,0.09) 0%,transparent 65%)",  pointerEvents:"none", zIndex:0, transform:`translateY(${scrollY*-0.07}px)` }} />
 
       {/* ══ NAVBAR ══ */}
-      <nav style={{
+      <nav className="eh-landing-nav" style={{
         display:"flex", alignItems:"center", justifyContent:"space-between",
-        padding:"0 48px", height:64,
+        height:64,
         borderBottom:"1px solid rgba(255,255,255,0.05)",
         position:"sticky", top:0, zIndex:100,
         background:"rgba(15,17,23,0.85)", backdropFilter:"blur(20px)",
@@ -194,8 +216,8 @@ export default function Landing() {
       </nav>
 
       {/* ══ HERO ══ */}
-      <section style={{ position:"relative",zIndex:10,minHeight:"calc(100vh - 64px)",display:"flex",alignItems:"center",padding:"80px 48px",maxWidth:1280,margin:"0 auto",gap:64 }}>
-        <div style={{ flex:1, maxWidth:580 }}>
+      <section className="eh-landing-hero" style={{ position:"relative",zIndex:10,minHeight:"calc(100vh - 64px)",maxWidth:1280,margin:"0 auto" }}>
+        <div className="eh-landing-hero-text eh-hero-in" style={{ flex:1, maxWidth:580 }}>
           {/* badge */}
           <div style={{ display:"inline-flex",alignItems:"center",gap:8,background:"rgba(99,102,241,0.12)",border:"1px solid rgba(99,102,241,0.3)",borderRadius:999,padding:"6px 16px",fontSize:13,color:"#a5b4fc",fontWeight:500,marginBottom:28 }}>
             <span style={{ width:6,height:6,borderRadius:"50%",background:"#6366f1",display:"inline-block",boxShadow:"0 0 8px #6366f1" }} />
@@ -204,7 +226,7 @@ export default function Landing() {
 
           <h1 style={{ fontSize:"clamp(2.8rem,5vw,4.2rem)",fontWeight:900,lineHeight:1.05,margin:"0 0 24px",letterSpacing:"-0.04em",color:"#f1f5f9" }}>
             Campus life,<br/>
-            <span style={{ background:"linear-gradient(135deg,#6366f1 0%,#8b5cf6 50%,#ec4899 100%)",WebkitBackgroundClip:"text",WebkitTextFillColor:"transparent" }}>elevated.</span>
+            <span className="eh-gradient-text-anim">elevated.</span>
           </h1>
 
           <p style={{ fontSize:18,color:"#64748b",lineHeight:1.75,margin:"0 0 40px",maxWidth:480 }}>
@@ -225,7 +247,7 @@ export default function Landing() {
           </div>
 
           {/* stats */}
-          <div style={{ display:"flex", gap:0 }}>
+          <div className="eh-stats-row">
             {STATS.map((s,i) => (
               <div key={s.label} style={{ paddingRight:i<STATS.length-1?28:0,marginRight:i<STATS.length-1?28:0,borderRight:i<STATS.length-1?"1px solid rgba(255,255,255,0.07)":"none" }}>
                 <div style={{ fontSize:22,fontWeight:800,color:"#f1f5f9",letterSpacing:"-0.02em" }}>{s.icon} {s.value}</div>
@@ -235,10 +257,12 @@ export default function Landing() {
           </div>
         </div>
 
-        {/* hero right panel */}
-        <div style={{ flex:1,position:"relative",height:520,display:"flex",alignItems:"center",justifyContent:"center" }}>
-          <div style={{ width:300,height:300,borderRadius:"50%",background:"radial-gradient(circle,rgba(99,102,241,0.18) 0%,rgba(139,92,246,0.08) 50%,transparent 70%)",position:"absolute" }} />
-          <div style={{ position:"relative",zIndex:5,background:"linear-gradient(145deg,#1e2535,#252d42)",border:"1px solid rgba(99,102,241,0.25)",borderRadius:20,padding:"22px 26px",width:240,boxShadow:"0 20px 60px rgba(0,0,0,0.5),0 0 40px rgba(99,102,241,0.1)" }}>
+        {/* hero right panel — 3D stage with orbital rings */}
+        <div className="eh-landing-hero-visual eh-3d-stage" style={{ flex:1,position:"relative",height:520,display:"flex",alignItems:"center",justifyContent:"center" }}>
+          <div className="eh-3d-ring" aria-hidden="true" />
+          <div className="eh-3d-ring-2" aria-hidden="true" />
+          <div style={{ width:300,height:300,borderRadius:"50%",background:"radial-gradient(circle,rgba(99,102,241,0.22) 0%,rgba(139,92,246,0.1) 50%,transparent 70%)",position:"absolute" }} />
+          <div className="eh-3d-hero-card" style={{ position:"relative",zIndex:5,background:"linear-gradient(145deg,#1e2535,#252d42)",border:"1px solid rgba(99,102,241,0.35)",borderRadius:20,padding:"22px 26px",width:248,boxShadow:"0 30px 70px rgba(0,0,0,0.6),0 0 50px rgba(99,102,241,0.2)" }}>
             <span style={{ fontSize:40 }}>💻</span>
             <h3 style={{ margin:"12px 0 4px",fontSize:16,fontWeight:700,color:"#f1f5f9" }}>HackStack 6.0</h3>
             <p style={{ margin:"0 0 12px",fontSize:12,color:"#64748b" }}>CS Block • Nov 3, 2026</p>
@@ -249,15 +273,15 @@ export default function Landing() {
             <button onClick={() => setIsModalOpen(true)} style={{ width:"100%",padding:"9px",border:"none",borderRadius:10,background:"linear-gradient(135deg,#6366f1,#8b5cf6)",color:"#fff",fontSize:13,fontWeight:600,cursor:"pointer",fontFamily:"'Inter',sans-serif" }}>Register Now</button>
           </div>
           {/* floating pill badges */}
-          <div style={{ position:"absolute",top:40,left:"0%",background:"rgba(30,37,53,0.9)",backdropFilter:"blur(12px)",border:"1px solid rgba(255,255,255,0.08)",borderRadius:12,padding:"10px 14px",boxShadow:"0 8px 28px rgba(0,0,0,0.35)" }}>
+          <div className="eh-float" style={{ position:"absolute",top:40,left:"0%",background:"rgba(30,37,53,0.9)",backdropFilter:"blur(12px)",border:"1px solid rgba(255,255,255,0.08)",borderRadius:12,padding:"10px 14px",boxShadow:"0 8px 28px rgba(0,0,0,0.35)" }}>
             <div style={{ fontSize:11,fontWeight:700,color:"#f1f5f9" }}>🎭 Cultural Fest</div>
             <div style={{ fontSize:10,color:"#64748b",marginTop:2 }}>Main Auditorium · Oct 12</div>
           </div>
-          <div style={{ position:"absolute",top:30,right:"0%",background:"rgba(30,37,53,0.9)",backdropFilter:"blur(12px)",border:"1px solid rgba(255,255,255,0.08)",borderRadius:12,padding:"10px 14px",transform:"rotate(3deg)",boxShadow:"0 8px 28px rgba(0,0,0,0.35)" }}>
+          <div className="eh-float-tilt-right" style={{ position:"absolute",top:30,right:"0%",background:"rgba(30,37,53,0.9)",backdropFilter:"blur(12px)",border:"1px solid rgba(255,255,255,0.08)",borderRadius:12,padding:"10px 14px",boxShadow:"0 8px 28px rgba(0,0,0,0.35)" }}>
             <div style={{ fontSize:11,fontWeight:700,color:"#f1f5f9" }}>🎤 TEDx Campus</div>
             <div style={{ fontSize:10,color:"#64748b",marginTop:2 }}>Convention Hall · Nov 18</div>
           </div>
-          <div style={{ position:"absolute",bottom:60,left:"0%",background:"rgba(30,37,53,0.9)",backdropFilter:"blur(12px)",border:"1px solid rgba(255,255,255,0.08)",borderRadius:12,padding:"10px 14px",transform:"rotate(-2deg)",boxShadow:"0 8px 28px rgba(0,0,0,0.35)" }}>
+          <div className="eh-float-tilt-left" style={{ position:"absolute",bottom:60,left:"0%",background:"rgba(30,37,53,0.9)",backdropFilter:"blur(12px)",border:"1px solid rgba(255,255,255,0.08)",borderRadius:12,padding:"10px 14px",boxShadow:"0 8px 28px rgba(0,0,0,0.35)" }}>
             <div style={{ fontSize:11,fontWeight:700,color:"#f1f5f9" }}>🏆 Sports Carnival</div>
             <div style={{ fontSize:10,color:"#64748b",marginTop:2 }}>Stadium · Dec 5</div>
           </div>
@@ -282,29 +306,30 @@ export default function Landing() {
       </div>
 
       {/* ══ FEATURES ══ */}
-      <section style={{ position:"relative",zIndex:10,padding:"100px 48px",maxWidth:1280,margin:"0 auto" }}>
+      <section className="eh-landing-section" style={{ position:"relative",zIndex:10,maxWidth:1280,margin:"0 auto" }}>
         <div style={{ textAlign:"center",marginBottom:64 }}>
           <div style={{ display:"inline-block",background:"rgba(99,102,241,0.1)",border:"1px solid rgba(99,102,241,0.25)",borderRadius:999,padding:"5px 16px",fontSize:12,color:"#a5b4fc",fontWeight:600,letterSpacing:"0.05em",textTransform:"uppercase",marginBottom:16 }}>Everything you need</div>
           <h2 style={{ fontSize:"clamp(2rem,4vw,3rem)",fontWeight:800,margin:"0 0 16px",letterSpacing:"-0.03em",color:"#f1f5f9" }}>Built for campus life</h2>
           <p style={{ fontSize:17,color:"#64748b",maxWidth:480,margin:"0 auto",lineHeight:1.7 }}>Every feature designed around how students and organizers actually use events.</p>
         </div>
-        <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(300px,1fr))",gap:24 }}>
+        <div className="eh-stagger" style={{ display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(min(100%,280px),1fr))",gap:24 }}>
           {FEATURES.map((f,i) => (
-            <div key={f.title}
-              style={{ background:activeFeature===i?"linear-gradient(145deg,rgba(30,37,53,0.95),rgba(37,45,66,0.8))":"rgba(22,27,39,0.6)",border:activeFeature===i?`1px solid ${f.color}40`:"1px solid rgba(255,255,255,0.05)",borderRadius:18,padding:"28px 26px",transition:"all 0.35s",cursor:"default",boxShadow:activeFeature===i?`0 8px 32px ${f.color}18`:"none" }}
+            <TiltCard key={f.title}
+              maxTilt={8}
+              style={{ background:activeFeature===i?"linear-gradient(145deg,rgba(30,37,53,0.95),rgba(37,45,66,0.85))":"rgba(22,27,39,0.7)",border:activeFeature===i?`1px solid ${f.color}55`:"1px solid rgba(255,255,255,0.06)",borderRadius:18,padding:"28px 26px",cursor:"default",boxShadow:activeFeature===i?`0 16px 40px ${f.color}24`:"0 8px 24px rgba(0,0,0,0.25)" }}
               onMouseEnter={() => setActiveFeature(i)}
             >
               <div style={{ width:46,height:46,borderRadius:12,background:`${f.color}18`,border:`1px solid ${f.color}30`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:22,marginBottom:16 }}>{f.icon}</div>
               <h3 style={{ margin:"0 0 8px",fontSize:16,fontWeight:700,color:"#f1f5f9" }}>{f.title}</h3>
               <p style={{ margin:0,fontSize:14,color:"#64748b",lineHeight:1.65 }}>{f.desc}</p>
-            </div>
+            </TiltCard>
           ))}
         </div>
       </section>
 
       {/* ══ REAL EVENTS ══ */}
-      <section style={{ position:"relative",zIndex:10,padding:"0 48px 100px",maxWidth:1280,margin:"0 auto" }}>
-        <div style={{ display:"flex",alignItems:"flex-end",justifyContent:"space-between",marginBottom:40 }}>
+      <section className="eh-landing-section-sm" style={{ position:"relative",zIndex:10,maxWidth:1280,margin:"0 auto" }}>
+        <div className="eh-section-header" style={{ display:"flex",alignItems:"flex-end",justifyContent:"space-between",marginBottom:40 }}>
           <div>
             <div style={{ fontSize:12,color:"#a5b4fc",fontWeight:600,letterSpacing:"0.05em",textTransform:"uppercase",marginBottom:8 }}>Happening soon</div>
             <h2 style={{ margin:0,fontSize:"clamp(1.8rem,3vw,2.5rem)",fontWeight:800,letterSpacing:"-0.03em",color:"#f1f5f9" }}>Upcoming Events</h2>
@@ -333,7 +358,7 @@ export default function Landing() {
             </button>
           </div>
         ) : (
-          <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(280px,1fr))",gap:24 }}>
+          <div className="eh-stagger" style={{ display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(min(100%,280px),1fr))",gap:24 }}>
             {realEvents.map(event => (
               <EventCard key={event.id} event={event} onRegister={() => setIsModalOpen(true)} />
             ))}
@@ -342,7 +367,7 @@ export default function Landing() {
       </section>
 
       {/* ══ TESTIMONIALS ══ */}
-      <section style={{ position:"relative",zIndex:10,padding:"100px 48px",background:"rgba(22,27,39,0.5)",borderTop:"1px solid rgba(255,255,255,0.04)",borderBottom:"1px solid rgba(255,255,255,0.04)" }}>
+      <section className="eh-landing-section" style={{ position:"relative",zIndex:10,background:"rgba(22,27,39,0.5)",borderTop:"1px solid rgba(255,255,255,0.04)",borderBottom:"1px solid rgba(255,255,255,0.04)" }}>
         <div style={{ maxWidth:1280,margin:"0 auto" }}>
           <div style={{ textAlign:"center",marginBottom:56 }}>
             <div style={{ fontSize:12,color:"#a5b4fc",fontWeight:600,letterSpacing:"0.05em",textTransform:"uppercase",marginBottom:10 }}>What students say</div>
@@ -350,7 +375,7 @@ export default function Landing() {
           </div>
           <div style={{ display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(300px,1fr))",gap:28 }}>
             {TESTIMONIALS.map(t => (
-              <div key={t.name} style={{ background:"rgba(30,37,53,0.85)",border:"1px solid rgba(255,255,255,0.07)",borderRadius:20,padding:"32px 28px" }}>
+              <TiltCard key={t.name} maxTilt={7} style={{ background:"rgba(30,37,53,0.88)",border:"1px solid rgba(255,255,255,0.08)",borderRadius:20,padding:"32px 28px",boxShadow:"0 12px 32px rgba(0,0,0,0.3)" }}>
                 <div style={{ display:"flex",gap:3,marginBottom:18 }}>
                   {[...Array(5)].map((_,i) => <span key={i} style={{ color:"#f59e0b",fontSize:15 }}>★</span>)}
                 </div>
@@ -362,15 +387,15 @@ export default function Landing() {
                     <div style={{ fontSize:12,color:"#64748b",marginTop:2 }}>{t.role}</div>
                   </div>
                 </div>
-              </div>
+              </TiltCard>
             ))}
           </div>
         </div>
       </section>
 
       {/* ══ CTA BANNER ══ */}
-      <section style={{ position:"relative",zIndex:10,padding:"100px 48px",maxWidth:1280,margin:"0 auto",textAlign:"center" }}>
-        <div style={{ background:"linear-gradient(145deg,rgba(99,102,241,0.12),rgba(139,92,246,0.08))",border:"1px solid rgba(99,102,241,0.2)",borderRadius:28,padding:"72px 48px",position:"relative",overflow:"hidden" }}>
+      <section className="eh-landing-section" style={{ position:"relative",zIndex:10,maxWidth:1280,margin:"0 auto",textAlign:"center" }}>
+        <div className="eh-landing-cta" style={{ background:"linear-gradient(145deg,rgba(99,102,241,0.12),rgba(139,92,246,0.08))",border:"1px solid rgba(99,102,241,0.2)",borderRadius:28,position:"relative",overflow:"hidden" }}>
           <div style={{ position:"absolute",top:"-40%",left:"50%",transform:"translateX(-50%)",width:600,height:400,borderRadius:"50%",background:"radial-gradient(circle,rgba(99,102,241,0.2) 0%,transparent 60%)",pointerEvents:"none" }} />
           <div style={{ position:"relative" }}>
             <div style={{ display:"inline-flex",alignItems:"center",gap:8,background:"rgba(99,102,241,0.15)",border:"1px solid rgba(99,102,241,0.3)",borderRadius:999,padding:"6px 16px",fontSize:13,color:"#a5b4fc",fontWeight:500,marginBottom:24 }}>🚀 Free forever for students</div>
@@ -386,7 +411,7 @@ export default function Landing() {
       </section>
 
       {/* ══ FOOTER ══ */}
-      <footer style={{ position:"relative",zIndex:10,borderTop:"1px solid rgba(255,255,255,0.05)",padding:"28px 48px",display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:16 }}>
+      <footer className="eh-landing-footer" style={{ position:"relative",zIndex:10,borderTop:"1px solid rgba(255,255,255,0.05)",display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:16 }}>
         <div style={{ display:"flex",alignItems:"center",gap:8 }}>
           <div style={{ width:28,height:28,borderRadius:8,background:"linear-gradient(135deg,#6366f1,#8b5cf6)",display:"flex",alignItems:"center",justifyContent:"center",fontSize:14 }}>🎪</div>
           <span style={{ fontSize:15,fontWeight:700,color:"#f1f5f9" }}>EventHub</span>

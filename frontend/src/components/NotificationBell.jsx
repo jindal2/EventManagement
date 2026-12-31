@@ -1,4 +1,5 @@
 import { useEffect, useState, useRef } from "react";
+import { API_BASE } from "../utils/api.js";
 
 function NotificationBell() {
   const [notifications, setNotifications] = useState([]);
@@ -8,7 +9,7 @@ function NotificationBell() {
 
   const fetchNotifications = async () => {
     try {
-      const res = await fetch("http://localhost:5000/api/notifications", {
+      const res = await fetch(`${API_BASE}/api/notifications`, {
         headers: { Authorization: `Bearer ${token}` },
       });
       const data = await res.json();
@@ -20,7 +21,7 @@ function NotificationBell() {
 
   const markAsRead = async (id) => {
     try {
-      await fetch(`http://localhost:5000/api/notifications/read/${id}`, {
+      await fetch(`${API_BASE}/api/notifications/read/${id}`, {
         method: "PUT",
         headers: { Authorization: `Bearer ${token}` },
       });
