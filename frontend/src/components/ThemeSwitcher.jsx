@@ -33,7 +33,7 @@ export default function ThemeSwitcher() {
           position: "fixed",
           bottom: 24,
           left: 24,
-          zIndex: 255,
+          zIndex: 90,
           display: "flex",
           flexDirection: "column",
           alignItems: "flex-start",

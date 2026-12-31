@@ -56,16 +56,23 @@ export const sendOtp = async (req, res) => {
     // Store OTP + user data temporarily
     otpStore.set(email, { otp, expiresAt, userData: { name, email, password, role } });
 
-    // Send OTP email — also always log to terminal as backup
+    // Send OTP email with fast timeout so Render never hangs on blocked SMTP
     console.log(`\n🔑 OTP for ${email}: ${otp} (expires in 15 min)\n`);
+    let emailDelivered = false;
     try {
-      await sendOTPEmail(email, otp);
+      await Promise.race([
+        sendOTPEmail(email, otp),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error("SMTP timeout (check Render SMTP/email provider)")), 5500)
+        ),
+      ]);
+      emailDelivered = true;
     } catch (emailErr) {
       console.error("Email send failed:", emailErr.message);
-      // Don't block registration — OTP is still valid, just check terminal
+      // Don't block OTP step — return response immediately
     }
 
-    res.json({ msg: "OTP sent successfully" });
+    res.json({ msg: emailDelivered ? "OTP sent successfully" : "OTP generated (check server logs if email is delayed)", emailDelivered });
   } catch (err) {
     console.error("sendOtp error:", err);
     res.status(500).json({ msg: "Failed to send OTP. Please try again." });
@@ -131,7 +138,17 @@ export const resendOtp = async (req, res) => {
     record.expiresAt = Date.now() + 15 * 60 * 1000; // 15 minutes
     otpStore.set(email, record);
 
-    await sendOTPEmail(email, otp);
+    console.log(`\n🔑 Resent OTP for ${email}: ${otp} (expires in 15 min)\n`);
+    try {
+      await Promise.race([
+        sendOTPEmail(email, otp),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error("SMTP timeout")), 5500)
+        ),
+      ]);
+    } catch (emailErr) {
+      console.error("Resend email failed:", emailErr.message);
+    }
     res.json({ msg: "New OTP sent!" });
   } catch (err) {
     console.error("resendOtp error:", err);
