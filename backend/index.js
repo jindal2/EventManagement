@@ -42,8 +42,26 @@ import { startReminderScheduler } from "./utils/reminderJob.js";
 const { Pool } = pkg;
 const app = express();
 
+const normalizeOrigin = (url = "") => url.trim().replace(/\/$/, "");
+const configuredFrontend = normalizeOrigin(process.env.FRONTEND_URL || "");
+const allowedOrigins = new Set([
+  "http://localhost:5173",
+  "https://event-management-six-ruby.vercel.app",
+  ...(configuredFrontend ? [configuredFrontend] : []),
+]);
+
+const corsOriginHandler = (origin, callback) => {
+  // Allow non-browser clients (curl/health checks) or allowed web origins
+  if (!origin) return callback(null, true);
+  const cleanOrigin = normalizeOrigin(origin);
+  if (allowedOrigins.has(cleanOrigin) || /\.vercel\.app$/.test(cleanOrigin)) {
+    return callback(null, true);
+  }
+  return callback(null, false);
+};
+
 app.use(express.json());
-app.use(cors({ origin: process.env.FRONTEND_URL || "http://localhost:5173", credentials: true }));
+app.use(cors({ origin: corsOriginHandler, credentials: true }));
 app.use(passport.initialize());
 
 const dbUrl = process.env.DATABASE_URL || "";
@@ -225,7 +243,7 @@ app.put("/api/notifications/read/:id",      verifyToken, markAsRead);
 const server = http.createServer(app);
 
 const io = new IOServer(server, {
-  cors: { origin: process.env.FRONTEND_URL || "http://localhost:5173", credentials: true },
+  cors: { origin: corsOriginHandler, credentials: true },
 });
 
 io.use((socket, next) => {
