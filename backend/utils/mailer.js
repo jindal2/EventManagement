@@ -12,11 +12,53 @@ const makeTransporter = () =>
     socketTimeout: 6000,
   });
 
-/* ── OTP Signup Verification ── */
-export const sendOTPEmail = async (to, otp) => {
+/**
+ * Sends email via Brevo HTTPS API when BREVO_API_KEY is set
+ * (works on Render free tier where outbound SMTP is blocked).
+ * Falls back to Gmail SMTP locally when BREVO_API_KEY is absent.
+ */
+const sendEmail = async ({ to, subject, html }) => {
+  const brevoKey = (process.env.BREVO_API_KEY || "").trim();
+  const senderEmail = (process.env.BREVO_SENDER_EMAIL || process.env.EMAIL_USER || "").trim();
+
+  if (brevoKey) {
+    if (!senderEmail) {
+      throw new Error("Missing BREVO_SENDER_EMAIL or EMAIL_USER for Brevo sender.");
+    }
+    const resp = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: {
+        "api-key": brevoKey,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({
+        sender: { name: "EventHub", email: senderEmail },
+        to: [{ email: to }],
+        subject,
+        htmlContent: html,
+      }),
+    });
+
+    if (!resp.ok) {
+      const errBody = await resp.text().catch(() => "");
+      throw new Error(`Brevo API error (${resp.status}): ${errBody}`);
+    }
+    return;
+  }
+
   const transporter = makeTransporter();
   await transporter.sendMail({
     from: `"EventHub" <${process.env.EMAIL_USER}>`,
+    to,
+    subject,
+    html,
+  });
+};
+
+/* ── OTP Signup Verification ── */
+export const sendOTPEmail = async (to, otp) => {
+  await sendEmail({
     to,
     subject: "Your EventHub Signup OTP",
     html: `
@@ -53,9 +95,7 @@ export const sendOTPEmail = async (to, otp) => {
 
 /* ── Forgot Password Reset Link ── */
 export const sendPasswordResetEmail = async (to, resetUrl) => {
-  const transporter = makeTransporter();
-  await transporter.sendMail({
-    from: `"EventHub" <${process.env.EMAIL_USER}>`,
+  await sendEmail({
     to,
     subject: "Reset your EventHub password",
     html: `
@@ -95,15 +135,13 @@ export const sendPasswordResetEmail = async (to, resetUrl) => {
 
 /* ── Event Reminder (4 hours before start) ── */
 export const sendEventReminderEmail = async (to, studentName, event) => {
-  const transporter = makeTransporter();
   const goodiesRow = event.goodies
     ? `<p style="margin:6px 0 0;color:#fcd34d;font-size:14px;">🎁 <strong>Goodies:</strong> ${event.goodies}${
         Number(event.goodies_price) > 0 ? ` (₹${Number(event.goodies_price)})` : " (Free)"
       }</p>`
     : "";
 
-  await transporter.sendMail({
-    from: `"EventHub" <${process.env.EMAIL_USER}>`,
+  await sendEmail({
     to,
     subject: `⏰ Reminder: ${event.title} starts in 4 hours!`,
     html: `
